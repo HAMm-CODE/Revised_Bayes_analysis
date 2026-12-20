@@ -1,5 +1,11 @@
 # Analysis code
 
+The central thesis question is “How much can one number a day tell us about
+what happens inside the forest, and how sure can we be?” Focus on what
+daily NEE constrains about DALEC2 parameters, carbon pools and fluxes, and
+how much uncertainty remains. Keep exploration limited to checks that
+inform a thesis decision, support a reported result or verify correctness.
+
 Keep analysis code as simple and readable as possible. Use short, direct
 notebook cells with clear variable names. Avoid unnecessary functions,
 classes, abstractions, and dependencies. Keep each step easy for the user
