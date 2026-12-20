@@ -14,6 +14,10 @@ to inspect and change. Let the user guide the analysis decisions.
 Follow the user's existing FI-Hyy DALEC2 thesis methods as a guide. Explain
 the purpose of each step and how to interpret the result before moving on.
 Check earlier choices against the data and flag differences for discussion.
+Flag weak evidence explicitly, including in earlier choices. Distinguish
+site measurements, indirect estimates and unsupported assumptions. Where
+site evidence is weak or absent, prefer published DALEC2 ranges if the
+equations and units match. Explain any choice of prior shape or spread.
 Leave notebook execution to the user unless asked to run it.
 
 Plan for transfer to CSC Roihu. Use relative data paths, keep dependencies
