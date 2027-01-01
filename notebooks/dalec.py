@@ -81,9 +81,9 @@ def dalec_step(tmin, tmax, radiation, co2, doy, onset, fall, rate, cold,
     ])
     rh = rh_lit + rh_som
     nee = ra + rh - gpp
-    return updated, lai, gpp, ra, rh, nee
+    return updated, lai, gpp, ra, rh, nee, to_fol + release, leaf_loss
 
-def forward(data, parameters):
+def forward(data, parameters, foliage_flows=False):
     p = {key: pt.as_tensor_variable(value, dtype='float64')
          for key, value in parameters.items()}
     tmin, tmax, radiation, co2, doy = [
@@ -91,6 +91,10 @@ def forward(data, parameters):
         for col in ['Tmin', 'Tmax', 'radiation', 'CO2_F_MDS', 'DOY']
     ]
     day = pt.arange(1, len(data) + 1, dtype='float64')
+    # For saved draws, broadcast each day across the parameter sets.
+    if p['fol_0'].ndim == 1:
+        day = day[:, None]
+        tmin, tmax, radiation, co2, doy = [x[:, None] for x in (tmin, tmax, radiation, co2, doy)]
     onset = pulse(day, p['d_onset'], p['cr_onset'], pt.constant(1.001, dtype='float64'))
     fall = pulse(day, p['d_fall'], p['cr_fall'], 1 / p['c_lf'])
     rate = pt.exp(p['temperature_exponent'] * (tmin + tmax) / 2)
@@ -101,10 +105,13 @@ def forward(data, parameters):
         'lma', 'ceff', 'f_auto', 'frac_fol', 'frac_lab', 'frac_roo',
         'theta_roo', 'theta_woo', 'theta_lit', 'theta_som', 'theta_min'
     ]]
-    pools, lai, gpp, ra, rh, nee = pytensor.scan(
+    pools, lai, gpp, ra, rh, nee, fol_in, fol_out = pytensor.scan(
         fn=dalec_step,
         sequences=[tmin, tmax, radiation, co2, doy, onset, fall, rate, cold],
-        outputs_info=[initial, None, None, None, None, None],
+        outputs_info=[initial] + [None] * 7,
         non_sequences=constants, strict=True, return_updates=False
     )
-    return {'pools': pools, 'LAI': lai, 'GPP': gpp, 'Ra': ra, 'Rh': rh, 'NEE': nee}
+    result = {'pools': pools, 'LAI': lai, 'GPP': gpp, 'Ra': ra, 'Rh': rh, 'NEE': nee}
+    if foliage_flows:
+        result.update(fol_in=fol_in, fol_out=fol_out)
+    return result

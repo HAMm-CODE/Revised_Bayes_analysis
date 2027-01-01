@@ -2,10 +2,10 @@
 #SBATCH --job-name=hyy-priors
 #SBATCH --account=project_2020170
 #SBATCH --partition=small
-#SBATCH --time=01:00:00
+#SBATCH --time=02:00:00
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
-#SBATCH --mem-per-cpu=4G
+#SBATCH --mem-per-cpu=8G
 #SBATCH --output=hyy-priors-%j.log
 
 set -eu
@@ -26,6 +26,7 @@ import pymc as pm
 import pytensor
 import pytensor.tensor as pt
 from priors import build_priors
+from prior_scenarios import scenario, stock_sd, vary_stocks, out
 from dalec import forward, pool_names
 
 folder = Path('../data/processed')
@@ -38,9 +39,11 @@ print(len(data), 'days')
 
 with pm.Model():
     parameters, _ = build_priors()
-    values = pm.draw(list(parameters.values()), draws=500, random_seed=2026)
+    values = pm.draw(list(parameters.values()), draws=1000, random_seed=2026)
 
 draws = pd.DataFrame(dict(zip(parameters, values)))
+draws = vary_stocks(draws)
+print(scenario, 'stock log SD', stock_sd, 'output', out)
 draws.index.name = 'draw'
 print(draws.shape)
 
@@ -50,6 +53,9 @@ simulate = pytensor.function(list(inputs.values()), list(graph.values()))
 
 checks, annual, monthly = [], [], []
 for number, row in draws.iterrows():
+    if row['cr_fall'] <= 0:
+        checks.append(dict(draw=number, invalid_cr_fall=True, max_error=np.nan))
+        continue
     stocks, lai, gpp, ra, rh, nee = simulate(*row.to_numpy())
     initial = row[[name + '_0' for name in pool_names]].to_numpy()
     change = np.diff(stocks.sum(axis=1), prepend=initial.sum())
@@ -58,7 +64,7 @@ for number, row in draws.iterrows():
     failures = dict(nonfinite=not finite, negative_stock=(stocks < 0).any(),
                     negative_flux=(np.array([gpp, ra, rh]) < 0).any(),
                     imbalance=error >= 1e-8)
-    checks.append(dict(draw=number, **failures, max_error=error))
+    checks.append(dict(draw=number, invalid_cr_fall=False, **failures, max_error=error))
     if any(failures.values()):
         continue
 
@@ -69,11 +75,12 @@ for number, row in draws.iterrows():
     totals.index.name = 'year'
     totals[pool_names] = pools.groupby(year).mean()
     totals['min_fol'] = pools.fol.groupby(year).min()
+    low = pools.fol < 0.1 * row['fol_0']
+    totals['low_foliage_days'] = low.groupby(year).sum()
     annual.append(totals.assign(draw=number))
     cycle = flux.groupby(data.index.month).mean()
     monthly.append(cycle.rename_axis('month').assign(draw=number))
 
-out = folder / 'prior_checks'
 out.mkdir(exist_ok=True)
 results = pd.DataFrame(checks).set_index('draw')
 flags = results.drop(columns='max_error')
@@ -115,3 +122,4 @@ warnings.to_csv(out / 'warnings.csv')
 print('Warnings among', len(warnings), 'valid draws. Categories overlap.')
 print(pd.DataFrame({'count': warnings.sum(), 'percent': (100 * warnings.mean()).round(1)}))
 PYTHON
+python -u check_foliage.py
